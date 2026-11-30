@@ -114,6 +114,14 @@ const QUIZ = [
   }
 ];
 
+const RIDDLES = [
+  { line: "I look like a tiny nail.", answer: "cloves", miss: "That is not a nail. Nails do not smell like a wedding." },
+  { line: "Payasam can smell me from the next room.", answer: "cardamom", miss: "Too quiet. This one announces itself." },
+  { line: "Leave me whole until the rasam is almost done.", answer: "pepper", miss: "Rasam would like a word with you." },
+  { line: "I am bark, and I still think I am dessert.", answer: "cinnamon", miss: "Bark. Not a berry, not a bud." }
+];
+let riddleStep = 0;
+
 const PERSONAS = {
   cardamom: "You’re Cardamom: bright, a little show-off, and the first thing people notice.",
   pepper: "You’re Black Pepper: sharp, and you don’t whisper.",
@@ -536,7 +544,7 @@ function renderPrices() {
   $("price-rows").innerHTML = SPICES.map((spice) => `
     <tr>
       <td>${spice.name}<br><span class="row-tamil">${spice.tamil}</span></td>
-      ${SIZES.map((size) => "<td>" + rupee(spice.prices[size.id]) + "</td>").join("")}
+      ${SIZES.map((size) => `<td data-label="${size.label}">${rupee(spice.prices[size.id])}</td>`).join("")}
     </tr>`).join("");
 
   $("price-cards").innerHTML = SPICES.map((spice) => `
@@ -586,9 +594,16 @@ function renderCart() {
       <div class="line">
         <div>
           <strong>${item.spice.name}</strong>
-          <p>${item.size.label} × ${item.qty}</p>
+          <p>${item.size.label}</p>
         </div>
-        <strong>${rupee(item.price * item.qty)}</strong>
+        <div class="line-edit">
+          <div class="stepper">
+            <button type="button" data-dec="${item.spice.id}:${item.size.id}" aria-label="Remove one ${item.spice.name} ${item.size.grams} pack">−</button>
+            <output>${item.qty}</output>
+            <button type="button" data-inc="${item.spice.id}:${item.size.id}" aria-label="Add one ${item.spice.name} ${item.size.grams} pack">+</button>
+          </div>
+          <strong>${rupee(item.price * item.qty)}</strong>
+        </div>
       </div>`).join("")
     : `<p class="empty-order">Nothing packed yet. Pick a weight on the price list, or drop spices in the mortar and pack 50 g of each.</p>`;
 
@@ -655,6 +670,39 @@ function renderMarquee() {
   const bits = SPICES.map((spice) => spice.name + " " + rupee(spice.prices.g50) + " / 50 g")
     .concat(["Free delivery above " + rupee(SHOP.freeDelivery), SHOP.service, "WhatsApp " + SHOP.phoneDisplay]);
   $("marquee").innerHTML = bits.concat(bits).map((text) => "<span>" + text + "</span>").join("");
+}
+
+function renderRiddle() {
+  const body = $("riddle-body");
+  if (riddleStep >= RIDDLES.length) {
+    body.innerHTML = `
+      <p class="riddle-line">You know the tins. Cloves really do look like nails.</p>
+      <div class="play-actions">
+        <button class="btn btn-gold" type="button" id="riddle-pack">Add 50 g of each · ${rupee(SPICES.reduce((sum, spice) => sum + spice.prices.g50, 0))}</button>
+      </div>`;
+    $("riddle-pack").addEventListener("click", () => {
+      addPacks(SPICES.map((spice) => ({ id: spice.id, size: "g50", qty: 1 })), "riddle");
+      toast("All four tins. The nails included.");
+    });
+    return;
+  }
+  const riddle = RIDDLES[riddleStep];
+  body.innerHTML = `
+    <p class="riddle-line">${riddle.line}</p>
+    <p class="riddle-miss" id="riddle-miss"></p>
+    <div class="quiz-options">
+      ${SPICES.map((spice) => `<button class="chip" type="button" data-riddle="${spice.id}">${spice.name}</button>`).join("")}
+    </div>`;
+}
+
+function answerRiddle(id) {
+  const riddle = RIDDLES[riddleStep];
+  if (id !== riddle.answer) {
+    $("riddle-miss").textContent = riddle.miss;
+    return;
+  }
+  riddleStep += 1;
+  renderRiddle();
 }
 
 function renderRecipes() {
@@ -734,6 +782,7 @@ function boot() {
   renderMarquee();
   renderRecipes();
   renderQuiz();
+  renderRiddle();
 
   document.body.addEventListener("click", (event) => {
     const add = event.target.closest("[data-add]");
@@ -741,8 +790,10 @@ function boot() {
     const dec = event.target.closest("[data-dec]");
     const dish = event.target.closest("[data-dish]");
     const answer = event.target.closest("[data-quiz]");
+    const guess = event.target.closest("[data-riddle]");
     if (add) addSpice(add.dataset.add, add);
     if (dish) showRecipe(dish.dataset.dish);
+    if (guess) answerRiddle(guess.dataset.riddle);
     if (answer) {
       const spice = QUIZ[quizStep].options[Number(answer.dataset.quiz)].spice;
       quizScore[spice] += 1;
